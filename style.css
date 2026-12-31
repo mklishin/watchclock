@@ -17,3 +17,8 @@ button:disabled{opacity:.4}
 .links{display:flex;gap:24px}
 .links a{color:#9cc4ff;min-height:48px;display:flex;align-items:center}
 #intro{justify-content:safe center}
+.chip{transition:opacity .6s}
+.chip.fade{opacity:0}
+.awards summary{min-height:48px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.awards .locked{opacity:.5}
+.toast{position:fixed;z-index:3;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom));padding:12px;border-radius:12px;background:#1d5fd0;text-align:center;pointer-events:none}

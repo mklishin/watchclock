@@ -66,7 +66,8 @@ function strap(g: THREE.Object3D, kind: 'leather' | 'steel') {
   const main = leather ? mat(0x8a4b23, 0, 0.75) : mat(0xb9bec4, 1, 0.3);
   const extra = leather ? mat(0xe8d3ac, 0, 0.8) : mat(0xe3e7ea, 1, 0.18);
   main.bumpMap = grain(!leather); main.bumpScale = leather ? 2.5 : 0.6;
-  const box = (w: number, h: number, d: number) => new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.35);
+  const cache: Record<string, RoundedBoxGeometry> = {};
+  const box = (w: number, h: number, d: number) => cache[`${w} ${h} ${d}`] ??= new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.35);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
     const link = new THREE.Group(); band.add(link);
