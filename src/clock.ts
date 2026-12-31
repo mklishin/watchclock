@@ -14,55 +14,134 @@ function rounded(w: number, h: number, r: number, depth: number) {
   return new THREE.ExtrudeGeometry(s, { depth, bevelSize: 0.05, bevelThickness: 0.05 });
 }
 
-export function createCasio() {
+// 7-segment digit, segments a..g
+const SEG = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abfgcd'];
+function digit(ctx: CanvasRenderingContext2D, d: number, x: number, y: number, w: number, h: number, on: string, off: string) {
+  const t = w * 0.2, m = h / 2;
+  const bar = (x1: number, y1: number, x2: number, y2: number) => {
+    ctx.beginPath(); ctx.moveTo(x + x1, y + y1); ctx.lineTo(x + x2, y + y2); ctx.stroke();
+  };
+  const pos: Record<string, [number, number, number, number]> = {
+    a: [t, 0, w - t, 0], b: [w, t, w, m - t], c: [w, m + t, w, h - t], d: [t, h, w - t, h],
+    e: [0, m + t, 0, h - t], f: [0, t, 0, m - t], g: [t, m, w - t, m],
+  };
+  ctx.lineWidth = t; ctx.lineCap = 'round';
+  for (const k in pos) { ctx.strokeStyle = SEG[d].includes(k) ? on : off; bar(...pos[k]); }
+}
+
+function texture(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; draw?.(ctx);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return { ctx, map };
+}
+const printed = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.4, transparent: true, depthWrite: false });
+function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1,
+    transparent: true, opacity: 0.09, depthWrite: false });
+  m.userData.base = 0.09; add(g, geo, m, 0, 0, z);
+}
+// strap around the wrist + invisible arm that hides the far side
+function strap(g: THREE.Object3D, kind: 'leather' | 'steel') {
+  const leather = kind === 'leather', n = leather ? 90 : 44, rx = 1.3, rz = 0.75, cz = -0.65;
+  const step = (Math.PI * (rx + rz)) / n;
+  const main = leather ? mat(0x8a4b23, 0, 0.75) : mat(0xb9bec4, 1, 0.3);
+  const extra = leather ? mat(0xe8d3ac, 0, 0.8) : mat(0xe3e7ea, 1, 0.18);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const link = new THREE.Group(); g.add(link);
+    link.position.set(Math.sin(a) * rx, 0, cz + Math.cos(a) * rz);
+    link.rotation.y = Math.atan2(Math.sin(a) / rz, Math.cos(a) / rx);
+    if (leather) {
+      add(link, new THREE.BoxGeometry(step * 1.12, 1.1, 0.1), main);
+      if (i % 2) for (const y of [-0.46, 0.46]) add(link, new THREE.BoxGeometry(step * 0.9, 0.025, 0.02), extra, 0, y, 0.056);
+    } else {
+      for (const y of [-0.42, 0.42]) add(link, new THREE.BoxGeometry(step * 0.88, 0.3, 0.1), main, 0, y, 0);
+      add(link, new THREE.BoxGeometry(step * 0.88, 0.48, 0.13), extra);
+    }
+  }
+  const arm = add(g, new THREE.CylinderGeometry(1, 1, 2.4, 48, 1, true), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, 0, -0.85);
+  arm.scale.set(1.2, 1, 0.63); arm.renderOrder = -1;
+}
+
+export function createRetro() {
   const group = new THREE.Group();
-  add(group, rounded(2, 1.8, 0.3, 0.3), mat(0x1c1c1c, 0.5), 0, 0, -0.15);
-  const c = document.createElement('canvas'); c.width = 512; c.height = 360;
-  const ctx = c.getContext('2d')!;
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0, transparent: true });
-  add(group, new THREE.PlaneGeometry(1.64, 1.15), screen, 0, 0, 0.22);
+  const bronze = mat(0xb07a4a, 1, 0.3), dark = mat(0x17120f, 0.4, 0.4);
+  strap(group, 'leather');
+  add(group, rounded(2.15, 1.7, 0.7, 0.3), bronze, 0, 0, -0.16);
+  add(group, rounded(1.86, 1.44, 0.55, 0.05), dark, 0, 0, 0.15);
+  for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), bronze, 1.14, y, 0);
+  const face = texture(1024, 790, c => {
+    c.fillStyle = '#e9c79a'; c.font = 'bold 58px Georgia'; c.fillText('КОТОРЫЙ ЧАС', 512, 105);
+    c.font = '34px Georgia'; c.fillText('• РЕТРО •', 512, 700);
+  });
+  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(face.map), 0, 0, 0.253);
+  const lcd = texture(1024, 540), ctx = lcd.ctx;
+  const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });
+  add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.26);
+  glass(group, new THREE.PlaneGeometry(1.8, 1.38), 0.3);
   let last = '';
   function update(now: Date, light: boolean) {
-    const key = `${Math.floor(now.getTime() / 1000)}${light}`;
+    const sec = now.getSeconds(), key = `${Math.floor(now.getTime() / 1000)}${light}`;
     if (key === last) return; last = key;
-    const p = (n: number) => String(n).padStart(2, '0');
-    ctx.fillStyle = light ? '#12351c' : '#151a17'; ctx.fillRect(0, 0, 512, 360);
-    ctx.fillStyle = light ? '#a4ffa4' : '#b4bfb2'; ctx.textAlign = 'center';
-    ctx.font = '36px sans-serif'; ctx.fillText('CASIO', 256, 55);
-    ctx.font = 'bold 150px monospace'; ctx.fillText(`${p(now.getHours())}:${p(now.getMinutes())}`, 256, 230);
-    ctx.font = 'bold 72px monospace'; ctx.fillText(p(now.getSeconds()), 410, 320);
-    screen.emissiveIntensity = light ? 0.8 : 0; tex.needsUpdate = true;
+    const on = light ? '#2b1600' : '#221b10', off = light ? '#f2a93c' : '#a8936a';
+    ctx.fillStyle = light ? '#ffbe4d' : '#b7a276'; ctx.fillRect(0, 0, 1024, 540);
+    [now.getHours(), now.getMinutes()].forEach((v, j) =>
+      [Math.floor(v / 10), v % 10].forEach((d, i) => digit(ctx, d, 90 + j * 480 + i * 210, 80, 150, 290, on, off)));
+    ctx.fillStyle = on; ctx.fillRect(495, 160, 34, 34); ctx.fillRect(495, 260, 34, 34);
+    for (let i = 0; i < 60; i++) { ctx.fillStyle = i <= sec ? on : off; ctx.fillRect(62 + i * 15, 420, 9, 30); }
+    ctx.fillStyle = on; ctx.font = 'bold 56px monospace';
+    ctx.fillText(now.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase(), 512, 500);
+    screen.emissiveIntensity = light ? 0.7 : 0; lcd.map.needsUpdate = true;
   }
   return { group, update };
 }
 
-export function createBreitling() {
+export function createDiver() {
   const group = new THREE.Group();
-  const steel = mat(0xd8dde2, 1, 0.25), white = mat(0xf2f0e6), blue = mat(0x123f8c, 0.5, 0.3);
-  add(group, disc(1.12, 0.3), steel);
-  add(group, new THREE.TorusGeometry(0.96, 0.14, 16, 64), blue, 0, 0, 0.16).scale.z = 0.5;
-  add(group, disc(0.84, 0.04), mat(0x080c14), 0, 0, 0.16);
-  add(group, disc(0.12, 0.25).rotateX(Math.PI / 2), steel, 1.2, 0, 0); // crown
-  const tick = (r: number, i: number, n: number, w: number, h: number, z: number) => {
+  const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x0f6f6a, 0.6, 0.25), orange = mat(0xf06a1d, 0.2, 0.4);
+  strap(group, 'steel');
+  add(group, disc(1.14, 0.32), titan);
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    add(group, new THREE.BoxGeometry(0.07, 0.1, 0.12), steel, Math.sin(a) * 1.12, Math.cos(a) * 1.12, 0.14).rotation.z = -a;
+  }
+  add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
+  add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
+  const dial = texture(1024, 1024, c => {
+    const g = c.createRadialGradient(512, 512, 60, 512, 512, 512);
+    g.addColorStop(0, '#1d3b40'); g.addColorStop(1, '#05090b'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
+    c.strokeStyle = '#ffffff12'; c.lineWidth = 8;
+    for (let y = 40; y < 1024; y += 46) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
+    c.fillStyle = '#f1efe4'; c.font = 'bold 70px Arial'; c.fillText('ГЛУБИНА', 512, 330);
+    c.font = '34px Arial'; c.fillText('КОТОРЫЙ ЧАС', 512, 700);
+    c.fillStyle = '#f06a1d'; c.fillText('200 м', 512, 750);
+  });
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(dial.map), 0, 0, 0.19);
+  const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
-    add(group, new THREE.BoxGeometry(w, h, 0.04), white, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
+    add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
   };
-  for (let i = 0; i < 60; i++) tick(0.97, i, 60, 0.012, i % 5 ? 0.05 : 0.12, 0.23);
-  for (let i = 0; i < 12; i++) tick(0.66, i, 12, i % 3 ? 0.08 : 0.13, 0.18, 0.2);
+  for (let i = 0; i < 60; i++) at(0.97, i, 60, new THREE.BoxGeometry(0.014, i % 5 ? 0.04 : 0.11, 0.02), steel, 0.245);
+  for (let i = 0; i < 12; i++) at(0.69, i, 12, i % 3 ? disc(0.055, 0.04) : new THREE.BoxGeometry(0.09, 0.19, 0.04), i ? steel : orange, 0.215);
   const hand = (w: number, len: number, z: number, m: THREE.Material) => {
     const pivot = new THREE.Group(); group.add(pivot);
-    add(pivot, new THREE.BoxGeometry(w, len, 0.03), m, 0, len / 2 - 0.1, z); return pivot;
+    const p = new THREE.Shape();
+    p.moveTo(-w / 3, -0.14); p.lineTo(w / 3, -0.14); p.lineTo(w / 3, len * 0.68); p.lineTo(w, len * 0.68);
+    p.lineTo(0, len); p.lineTo(-w, len * 0.68); p.lineTo(-w / 3, len * 0.68);
+    add(pivot, new THREE.ExtrudeGeometry(p, { depth: 0.02, bevelSize: 0.008, bevelThickness: 0.008 }), m, 0, 0, z); return pivot;
   };
-  const h = hand(0.12, 0.56, 0.24, white), m = hand(0.09, 0.8, 0.28, white), s = hand(0.025, 0.86, 0.32, mat(0xe0452f));
-  add(group, disc(0.07, 0.06), steel, 0, 0, 0.33);
+  const h = hand(0.11, 0.52, 0.24, steel), m = hand(0.09, 0.79, 0.28, orange), s = hand(0.035, 0.82, 0.32, steel);
+  add(group, disc(0.07, 0.08), steel, 0, 0, 0.33);
+  glass(group, new THREE.CircleGeometry(0.86, 96), 0.37);
   function update(now: Date) {
-    const sec = now.getSeconds() + now.getMilliseconds() / 1000, min = now.getMinutes() + sec / 60;
-    const turn = -Math.PI * 2;
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000, min = now.getMinutes() + sec / 60, turn = -Math.PI * 2;
     s.rotation.z = turn * sec / 60; m.rotation.z = turn * min / 60; h.rotation.z = turn * ((now.getHours() % 12) + min / 60) / 12;
   }
   return { group, update };
 }
 export function setOpacity(o: THREE.Object3D, v: number) {
-  o.traverse(c => { if (c instanceof THREE.Mesh) (c.material as THREE.Material).opacity = v; });
+  o.traverse(c => {
+    if (c instanceof THREE.Mesh) { const m = c.material as THREE.Material; m.opacity = v * (m.userData.base ?? 1); }
+  });
 }

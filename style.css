@@ -11,3 +11,6 @@ button[aria-pressed=true]{background:#1d5fd0}
 ul{text-align:left;line-height:1.8;margin:0}
 .say{position:fixed;z-index:2;top:50%;left:16px;right:16px;transform:translateY(-50%);padding:24px;border-radius:16px;background:#000b;text-align:center;font-size:32px;pointer-events:none}
 button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#start{background:#1d5fd0}
+.center{overflow:auto;box-sizing:border-box}
