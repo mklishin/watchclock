@@ -19,7 +19,7 @@ async function app() {
     ui.say.hidden = false; ui.ask.disabled = true;
     timer = window.setTimeout(hush, 5000);
   };
-  let type = load('type') === 'breitling' ? 'breitling' : 'casio';
+  let type = load('type') === 'diver' ? 'diver' : 'retro';
   let glow = load('glow') === '1';
   let session: (() => void) | undefined;
 
@@ -28,13 +28,13 @@ async function app() {
     try {
       if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL не поддерживается');
       await startCamera(ui.video);
-      const [{ createHand }, { createScene, handPose }, { createCasio, createBreitling, setOpacity }] =
+      const [{ createHand }, { createScene, handPose }, { createRetro, createDiver, setOpacity }] =
         await Promise.all([import('./hand'), import('./scene'), import('./clock')]);
       const tracker = await createHand(), view = createScene();
       root.append(view.renderer.domElement);
       root.querySelectorAll('.bar').forEach(b => root.append(b));
-      const casio = createCasio(), breitling = createBreitling();
-      const holder = view.scene.add(casio.group, breitling.group) && [casio.group, breitling.group];
+      const retro = createRetro(), diver = createDiver();
+      const holder = view.scene.add(retro.group, diver.group) && [retro.group, diver.group];
       let target: ReturnType<typeof handPose> | undefined;
       let seen = -1e9, detected = 0, measured = 0, videoTime = -1, shown = 0, size = 1, prev = 0, dark = false;
       const onResize = () => view.resize(dark);
@@ -56,14 +56,18 @@ async function app() {
         if (!dark && ui.video.currentTime !== videoTime && t - detected >= every) {
           videoTime = ui.video.currentTime; detected = t;
           const r = tracker.detectForVideo(ui.video, t);
-          if (r.landmarks[0]) {
-            target = handPose(r.landmarks[0], r.worldLandmarks[0], r.handedness[0][0], ui.video); seen = t;
+          if (r.landmarks[0] && r.worldLandmarks[0] && r.handedness[0]?.[0]) {
+            const pose = handPose(r.landmarks[0], r.worldLandmarks[0], r.handedness[0][0], ui.video);
+            if (pose) {
+              target = pose;
+              seen = t;
+            }
           }
         }
         ui.status.hidden = dark;
         ui.status.textContent = t - seen > 500 ? 'Покажи руку' : 'Рука найдена';
-        const active = type === 'casio' ? casio : breitling;
-        const lit = glow && active === casio;
+        const active = type === 'retro' ? retro : diver;
+        const lit = glow && active === retro;
         // dark: only backlit Casio stays, frozen at its last place
         const visible = dark ? lit && !!target : !lost;
         shown = Math.max(0, Math.min(1, shown + (visible ? dt : -dt) / 0.35));
@@ -81,10 +85,10 @@ async function app() {
         }
         g.scale.setScalar(size * (0.6 + 0.4 * shown)); setOpacity(g, shown);
         active.update(new Date(), lit);
-        ui.casio.setAttribute('aria-pressed', String(active === casio));
-        ui.breitling.setAttribute('aria-pressed', String(active === breitling));
+        ui.retro.setAttribute('aria-pressed', String(active === retro));
+        ui.diver.setAttribute('aria-pressed', String(active === diver));
         ui.glow.setAttribute('aria-pressed', String(glow));
-        ui.glow.hidden = active !== casio;
+        ui.glow.hidden = active !== retro;
         view.renderer.render(view.scene, view.camera);
       });
 
@@ -101,8 +105,12 @@ async function app() {
     ui.start.disabled = false;
   };
   ui.off.onclick = () => session?.();
-  ui.casio.onclick = () => save('type', type = 'casio');
-  ui.breitling.onclick = () => save('type', type = 'breitling');
+  const pick = (v: string) => {
+    save('type', type = v);
+    root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === v)));
+  };
+  root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.onclick = () => pick(b.dataset.type!));
+  pick(type);
   ui.glow.onclick = () => { glow = !glow; save('glow', glow ? '1' : '0'); };
 }
 isMobile() ? app() : desktop();
