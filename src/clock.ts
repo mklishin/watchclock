@@ -92,10 +92,10 @@ export function createRetro() {
   add(group, rounded(2.15, 1.7, 0.7, 0.3), bronze, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.55, 0.05), dark, 0, 0, 0.15);
   for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), bronze, 1.14, y, 0);
-  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(art('dial-retro.png')), 0, 0, 0.253);
+  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(art('face-retro.png')), 0, 0, 0.268);
   const lcd = texture(1024, 540), ctx = lcd.ctx;
   const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });
-  add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.26);
+  add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.274);
   glass(group, new THREE.PlaneGeometry(1.8, 1.38), 0.3);
   let last = '';
   function update(now: Date, light: boolean) {
@@ -116,7 +116,7 @@ export function createRetro() {
 
 export function createDiver() {
   const group = new THREE.Group();
-  const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x0f6f6a, 0.6, 0.25), orange = mat(0xf06a1d, 0.2, 0.4);
+  const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x08236b, 0.6, 0.22), orange = mat(0xf06a1d, 0.2, 0.4);
   strap(group, 'steel');
   titan.roughnessMap = grain(true); titan.roughness = 0.65;
   add(group, disc(1.14, 0.32), titan);
@@ -132,7 +132,6 @@ export function createDiver() {
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
   };
   for (let i = 0; i < 60; i++) at(0.97, i, 60, new THREE.BoxGeometry(0.014, i % 5 ? 0.04 : 0.11, 0.02), steel, 0.245);
-  for (let i = 0; i < 12; i++) at(0.69, i, 12, i % 3 ? disc(0.055, 0.04) : new THREE.BoxGeometry(0.09, 0.19, 0.04), i ? steel : orange, 0.215);
   const hand = (w: number, len: number, z: number, m: THREE.Material) => {
     const pivot = new THREE.Group(); group.add(pivot);
     const p = new THREE.Shape();
