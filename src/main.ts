@@ -22,20 +22,29 @@ async function app() {
   let type = load('type') === 'diver' ? 'diver' : 'retro';
   let glow = load('glow') === '1';
   let session: (() => void) | undefined;
+  // build the hand tracker once, while the person is still reading the menu
+  let tracking: Promise<import('@mediapipe/tasks-vision').HandLandmarker> | undefined;
+  const warm = () => tracking ??= import('./hand').then(h => h.createHand()).catch(e => { tracking = undefined; throw e; });
+  setTimeout(() => {
+    void import('./scene'); void import('./clock'); warm().catch(() => {});
+    for (const n of ['face-retro.png', 'dial-diver.jpg']) new Image().src = import.meta.env.BASE_URL + n;
+  }, 100);
 
   ui.start.onclick = async () => {
     ui.start.disabled = true; ui.error.textContent = ''; ui.intro.hidden = true; ui.loading.hidden = false;
     try {
       if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL не поддерживается');
-      await startCamera(ui.video);
-      const [{ createHand }, { createScene, handPose }, { createRetro, createDiver, setOpacity }] =
-        await Promise.all([import('./hand'), import('./scene'), import('./clock')]);
-      const tracker = await createHand(), view = createScene();
+      const camera = startCamera(ui.video);
+      const [, { createScene }, { createRetro, createDiver, setOpacity }] =
+        await Promise.all([camera, import('./scene'), import('./clock')]);
+      const { measure, createFollower } = await import('./follow');
+      const follower = createFollower();
+      const tracker = await warm(), view = createScene();
       root.append(view.renderer.domElement);
       root.querySelectorAll('.bar').forEach(b => root.append(b));
       const retro = createRetro(), diver = createDiver();
       const holder = view.scene.add(retro.group, diver.group) && [retro.group, diver.group];
-      let target: ReturnType<typeof handPose> | undefined;
+      let placed = false;
       let seen = -1e9, detected = 0, measured = 0, videoTime = -1, shown = 0, size = 1, prev = 0, dark = false;
       const onResize = () => view.resize(dark);
       addEventListener('resize', onResize);
@@ -51,33 +60,29 @@ async function app() {
           ui.light.textContent = dark ? 'Слишком темно, часы не видно' : b <= 55 ? 'Слабый свет' : 'Свет: хорошо';
           if (was !== dark) view.resize(dark);
         }
-        const lost = t - seen > 500;
+        const lost = t - seen > 900;
         const every = t - seen > 3000 ? 300 : 0;
         if (!dark && ui.video.currentTime !== videoTime && t - detected >= every) {
           videoTime = ui.video.currentTime; detected = t;
           const r = tracker.detectForVideo(ui.video, t);
           if (r.landmarks[0]) {
-            target = handPose(r.landmarks[0], r.worldLandmarks[0], r.handedness[0][0], ui.video); seen = t;
+            follower.push(measure(r.landmarks[0], ui.video.videoWidth, ui.video.videoHeight, innerWidth, innerHeight), t); seen = t;
           }
         }
         ui.status.hidden = dark;
-        ui.status.textContent = t - seen > 500 ? 'Покажи руку' : 'Рука найдена';
+        ui.status.textContent = t - seen > 900 ? 'Покажи руку' : 'Рука найдена';
         const active = type === 'retro' ? retro : diver;
         const lit = glow && active === retro;
         // dark: only backlit Casio stays, frozen at its last place
-        const visible = dark ? lit && !!target : !lost;
+        const pose = dark || lost ? undefined : follower.step(dt);
+        if (pose) placed = true; else if (!dark && lost) placed = false;
+        const visible = dark ? lit && placed : !lost && placed;
         shown = Math.max(0, Math.min(1, shown + (visible ? dt : -dt) / 0.35));
         holder.forEach(g => g.visible = g === active.group && shown > 0);
         const g = active.group;
-        if (target) {
-          if (shown <= dt / 0.35) { g.position.copy(target.position); g.quaternion.copy(target.quaternion); size = target.scale; }
-          // adaptive smoothing: calm when still, quick when moving; same on any frame rate
-          const speed = g.position.distanceTo(target.position) / size + g.quaternion.angleTo(target.quaternion);
-          const a = 1 - Math.exp(-dt * (6 + 30 * Math.min(speed, 1)));
-          g.position.lerp(target.position, a); g.quaternion.slerp(target.quaternion, a);
-          size += (target.scale - size) * (1 - Math.exp(-dt * 6));
-          // keep hidden model in place for instant switching
-          holder.forEach(o => { if (o !== g) { o.position.copy(g.position); o.quaternion.copy(g.quaternion); } });
+        if (pose) {
+          holder.forEach(o => { o.position.set(pose.x, pose.y, 0); o.rotation.set(0, 0, pose.top - Math.PI / 2); });
+          size = pose.size * 0.38;
         }
         g.scale.setScalar(size * (0.6 + 0.4 * shown)); setOpacity(g, shown);
         active.update(new Date(), lit);
@@ -91,7 +96,7 @@ async function app() {
       session = () => {
         view.renderer.setAnimationLoop(null); view.renderer.dispose(); view.renderer.forceContextLoss();
         view.renderer.domElement.remove(); removeEventListener('resize', onResize);
-        hush(); tracker.close(); stopCamera(ui.video); ui.live(false); session = undefined;
+        hush(); stopCamera(ui.video); ui.live(false); session = undefined;
       };
     } catch (e) {
       stopCamera(ui.video);

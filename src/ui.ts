@@ -4,7 +4,8 @@ export function createUI(root: HTMLElement) {
   <div class="center" id="intro"><h1>Который час</h1><p>Выбери часы</p>
     <div class="row"><button data-type="retro">Ретро, кожа</button><button data-type="diver">Глубина, сталь</button></div>
     <button id="start">Включить камеру</button>
-    <ul><li>Покажи запястье камере</li><li>«Который час?» — время словами</li><li>Подсветка — для ретро в темноте</li></ul><p id="error" role="alert"></p></div>
+    <ul><li>Покажи запястье камере</li><li>«Который час?» — время словами</li><li>Подсветка — для ретро в темноте</li></ul>
+    <nav class="links"><a href="https://mklishin.github.io/" target="_blank" rel="noopener">резюме</a><a href="https://www.linkedin.com/in/mklishin/" target="_blank" rel="noopener">LinkedIn</a></nav><p id="error" role="alert"></p></div>
   <div class="center" id="loading" hidden><h2>Загружаю часы…</h2><div class="spin"></div>
     <ul><li>Покажи руку камере</li><li>Ретро / Глубина: выбор часов</li><li>Подсветка: ретро в темноте</li><li>Который час? — время словами</li></ul></div>
   <div class="say" id="say" role="status" hidden></div>

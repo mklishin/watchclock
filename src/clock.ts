@@ -126,7 +126,7 @@ export function createDiver() {
   }
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
-  add(group, new THREE.CircleGeometry(0.85, 96), printed(art('dial-diver.png')), 0, 0, 0.19);
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(art('dial-diver.jpg')), 0, 0, 0.19);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
