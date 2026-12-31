@@ -6,3 +6,8 @@ button,.chip{min-height:48px;min-width:48px;padding:0 16px;border:0;border-radiu
 button[aria-pressed=true]{background:#1d5fd0}
 .center{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;text-align:center;padding:24px}
 [hidden]{display:none!important}
+.spin{width:48px;height:48px;border:5px solid #fff3;border-top-color:#a4ffa4;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+ul{text-align:left;line-height:1.8;margin:0}
+.say{position:fixed;z-index:2;top:50%;left:16px;right:16px;transform:translateY(-50%);padding:24px;border-radius:16px;background:#000b;text-align:center;font-size:32px;pointer-events:none}
+button:disabled{opacity:.4}
