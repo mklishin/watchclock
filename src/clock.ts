@@ -1,4 +1,16 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+// procedural surface relief: leather grain or brushed metal, drawn once
+function grain(brushed: boolean) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d')!; x.fillStyle = '#888'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < (brushed ? 900 : 2600); i++) {
+    const v = 80 + Math.random() * 120; x.fillStyle = `rgb(${v},${v},${v})`;
+    if (brushed) x.fillRect(Math.random() * 256, Math.random() * 256, 30 + Math.random() * 90, 1);
+    else { x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 3, 0, 7); x.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 const mat = (color: number, metalness = 0.2, roughness = 0.5) =>
   new THREE.MeshPhysicalMaterial({ color, metalness, roughness, clearcoat: 0.3, transparent: true });
 function add(g: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) {
@@ -11,7 +23,7 @@ function rounded(w: number, h: number, r: number, depth: number) {
   s.lineTo(-x, -y - r); s.quadraticCurveTo(-x, -y, -x - r, -y);
   s.lineTo(x + r, -y); s.quadraticCurveTo(x, -y, x, -y - r);
   s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
-  return new THREE.ExtrudeGeometry(s, { depth, bevelSize: 0.05, bevelThickness: 0.05 });
+  return new THREE.ExtrudeGeometry(s, { depth, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 5, curveSegments: 32 });
 }
 
 // 7-segment digit, segments a..g
@@ -35,6 +47,11 @@ function texture(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => v
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   return { ctx, map };
 }
+// dial art lives in public/: swap the PNG to change the face, no code edits
+function art(name: string) {
+  const map = new THREE.TextureLoader().load(import.meta.env.BASE_URL + name);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return map;
+}
 const printed = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.4, transparent: true, depthWrite: false });
 function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1,
@@ -43,24 +60,27 @@ function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
 }
 // strap around the wrist + invisible arm that hides the far side
 function strap(g: THREE.Object3D, kind: 'leather' | 'steel') {
+  const band = new THREE.Group(); band.rotation.z = Math.PI / 2; g.add(band); // joins the case at 12 and 6
   const leather = kind === 'leather', n = leather ? 90 : 44, rx = 1.3, rz = 0.75, cz = -0.65;
   const step = (Math.PI * (rx + rz)) / n;
   const main = leather ? mat(0x8a4b23, 0, 0.75) : mat(0xb9bec4, 1, 0.3);
   const extra = leather ? mat(0xe8d3ac, 0, 0.8) : mat(0xe3e7ea, 1, 0.18);
+  main.bumpMap = grain(!leather); main.bumpScale = leather ? 2.5 : 0.6;
+  const box = (w: number, h: number, d: number) => new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.35);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const link = new THREE.Group(); g.add(link);
+    const link = new THREE.Group(); band.add(link);
     link.position.set(Math.sin(a) * rx, 0, cz + Math.cos(a) * rz);
     link.rotation.y = Math.atan2(Math.sin(a) / rz, Math.cos(a) / rx);
     if (leather) {
-      add(link, new THREE.BoxGeometry(step * 1.12, 1.1, 0.1), main);
+      add(link, box(step * 1.12, 1.1, 0.11), main);
       if (i % 2) for (const y of [-0.46, 0.46]) add(link, new THREE.BoxGeometry(step * 0.9, 0.025, 0.02), extra, 0, y, 0.056);
     } else {
-      for (const y of [-0.42, 0.42]) add(link, new THREE.BoxGeometry(step * 0.88, 0.3, 0.1), main, 0, y, 0);
-      add(link, new THREE.BoxGeometry(step * 0.88, 0.48, 0.13), extra);
+      for (const y of [-0.42, 0.42]) add(link, box(step * 0.9, 0.3, 0.1), main, 0, y, 0);
+      add(link, box(step * 0.9, 0.48, 0.13), extra);
     }
   }
-  const arm = add(g, new THREE.CylinderGeometry(1, 1, 2.4, 48, 1, true), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, 0, -0.85);
+  const arm = add(band, new THREE.CylinderGeometry(1, 1, 2.4, 48, 1, true), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, 0, -0.85);
   arm.scale.set(1.2, 1, 0.63); arm.renderOrder = -1;
 }
 
@@ -68,14 +88,11 @@ export function createRetro() {
   const group = new THREE.Group();
   const bronze = mat(0xb07a4a, 1, 0.3), dark = mat(0x17120f, 0.4, 0.4);
   strap(group, 'leather');
+  bronze.roughnessMap = grain(true); bronze.roughness = 0.5;
   add(group, rounded(2.15, 1.7, 0.7, 0.3), bronze, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.55, 0.05), dark, 0, 0, 0.15);
   for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), bronze, 1.14, y, 0);
-  const face = texture(1024, 790, c => {
-    c.fillStyle = '#e9c79a'; c.font = 'bold 58px Georgia'; c.fillText('КОТОРЫЙ ЧАС', 512, 105);
-    c.font = '34px Georgia'; c.fillText('• РЕТРО •', 512, 700);
-  });
-  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(face.map), 0, 0, 0.253);
+  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(art('dial-retro.png')), 0, 0, 0.253);
   const lcd = texture(1024, 540), ctx = lcd.ctx;
   const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });
   add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.26);
@@ -101,6 +118,7 @@ export function createDiver() {
   const group = new THREE.Group();
   const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x0f6f6a, 0.6, 0.25), orange = mat(0xf06a1d, 0.2, 0.4);
   strap(group, 'steel');
+  titan.roughnessMap = grain(true); titan.roughness = 0.65;
   add(group, disc(1.14, 0.32), titan);
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
@@ -108,16 +126,7 @@ export function createDiver() {
   }
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
-  const dial = texture(1024, 1024, c => {
-    const g = c.createRadialGradient(512, 512, 60, 512, 512, 512);
-    g.addColorStop(0, '#1d3b40'); g.addColorStop(1, '#05090b'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
-    c.strokeStyle = '#ffffff12'; c.lineWidth = 8;
-    for (let y = 40; y < 1024; y += 46) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
-    c.fillStyle = '#f1efe4'; c.font = 'bold 70px Arial'; c.fillText('ГЛУБИНА', 512, 330);
-    c.font = '34px Arial'; c.fillText('КОТОРЫЙ ЧАС', 512, 700);
-    c.fillStyle = '#f06a1d'; c.fillText('200 м', 512, 750);
-  });
-  add(group, new THREE.CircleGeometry(0.85, 96), printed(dial.map), 0, 0, 0.19);
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(art('dial-diver.png')), 0, 0, 0.19);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
@@ -133,7 +142,10 @@ export function createDiver() {
   };
   const h = hand(0.11, 0.52, 0.24, steel), m = hand(0.09, 0.79, 0.28, orange), s = hand(0.035, 0.82, 0.32, steel);
   add(group, disc(0.07, 0.08), steel, 0, 0, 0.33);
-  glass(group, new THREE.CircleGeometry(0.86, 96), 0.37);
+  const R = 2.6, cap = Math.asin(0.86 / R);
+  glass(group, new THREE.SphereGeometry(R, 96, 24, 0, Math.PI * 2, 0, cap).rotateX(Math.PI / 2), 0.47 - R);
+  add(group, new THREE.TorusGeometry(1.11, 0.035, 16, 128), steel, 0, 0, 0.17);
+  add(group, new THREE.TorusGeometry(0.85, 0.025, 12, 128), steel, 0, 0, 0.235);
   function update(now: Date) {
     const sec = now.getSeconds() + now.getMilliseconds() / 1000, min = now.getMinutes() + sec / 60, turn = -Math.PI * 2;
     s.rotation.z = turn * sec / 60; m.rotation.z = turn * min / 60; h.rotation.z = turn * ((now.getHours() % 12) + min / 60) / 12;
