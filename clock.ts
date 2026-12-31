@@ -47,6 +47,11 @@ function texture(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => v
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   return { ctx, map };
 }
+// dial art lives in public/: swap the PNG to change the face, no code edits
+function art(name: string) {
+  const map = new THREE.TextureLoader().load(import.meta.env.BASE_URL + name);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return map;
+}
 const printed = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.4, transparent: true, depthWrite: false });
 function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1,
@@ -87,11 +92,7 @@ export function createRetro() {
   add(group, rounded(2.15, 1.7, 0.7, 0.3), bronze, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.55, 0.05), dark, 0, 0, 0.15);
   for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), bronze, 1.14, y, 0);
-  const face = texture(1024, 790, c => {
-    c.fillStyle = '#e9c79a'; c.font = 'bold 58px Georgia'; c.fillText('КОТОРЫЙ ЧАС', 512, 105);
-    c.font = '34px Georgia'; c.fillText('• РЕТРО •', 512, 700);
-  });
-  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(face.map), 0, 0, 0.253);
+  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(art('dial-retro.png')), 0, 0, 0.253);
   const lcd = texture(1024, 540), ctx = lcd.ctx;
   const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });
   add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.26);
@@ -125,16 +126,7 @@ export function createDiver() {
   }
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
-  const dial = texture(1024, 1024, c => {
-    const g = c.createRadialGradient(512, 512, 60, 512, 512, 512);
-    g.addColorStop(0, '#1d3b40'); g.addColorStop(1, '#05090b'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
-    c.strokeStyle = '#ffffff12'; c.lineWidth = 8;
-    for (let y = 40; y < 1024; y += 46) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
-    c.fillStyle = '#f1efe4'; c.font = 'bold 70px Arial'; c.fillText('ГЛУБИНА', 512, 330);
-    c.font = '34px Arial'; c.fillText('КОТОРЫЙ ЧАС', 512, 700);
-    c.fillStyle = '#f06a1d'; c.fillText('200 м', 512, 750);
-  });
-  add(group, new THREE.CircleGeometry(0.85, 96), printed(dial.map), 0, 0, 0.19);
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(art('dial-diver.png')), 0, 0, 0.19);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
