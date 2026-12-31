@@ -86,12 +86,12 @@ function strap(g: THREE.Object3D, kind: 'leather' | 'steel') {
 
 export function createRetro() {
   const group = new THREE.Group();
-  const bronze = mat(0xb07a4a, 1, 0.3), dark = mat(0x17120f, 0.4, 0.4);
-  strap(group, 'leather');
-  bronze.roughnessMap = grain(true); bronze.roughness = 0.5;
-  add(group, rounded(2.15, 1.7, 0.7, 0.3), bronze, 0, 0, -0.16);
+  const silver = mat(0xc9ced4, 1, 0.25), dark = mat(0x17120f, 0.4, 0.4);
+  strap(group, 'steel');
+  silver.roughnessMap = grain(true); silver.roughness = 0.5;
+  add(group, rounded(2.15, 1.7, 0.7, 0.3), silver, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.55, 0.05), dark, 0, 0, 0.15);
-  for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), bronze, 1.14, y, 0);
+  for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), silver, 1.14, y, 0);
   add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(art('face-retro.png')), 0, 0, 0.268);
   const lcd = texture(1024, 540), ctx = lcd.ctx;
   const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });

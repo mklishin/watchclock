@@ -11,6 +11,10 @@ async function app() {
   const [{ createUI }, { startCamera, stopCamera }, { getBrightness }] =
     await Promise.all([import('./ui'), import('./camera'), import('./brightness')]);
   const ui = createUI(root);
+  const { hasTorch, setTorch } = await import('./camera');
+  const { beep } = await import('./beep');
+  let torch = false;
+  ui.torch.onclick = async () => { if (await setTorch(ui.video, !torch)) torch = !torch; };
   const { timeInWords } = await import('./words');
   let timer = 0;
   const hush = () => { clearTimeout(timer); ui.say.hidden = true; ui.ask.disabled = false; };
@@ -70,6 +74,9 @@ async function app() {
           }
         }
         ui.status.hidden = dark;
+        // offered in the dark, and stays while lit so it can be switched off
+        ui.torch.hidden = !((dark || torch) && hasTorch(ui.video));
+        ui.torch.setAttribute('aria-pressed', String(torch));
         ui.status.textContent = t - seen > 900 ? 'Покажи руку' : 'Рука найдена';
         const active = type === 'retro' ? retro : diver;
         const lit = glow && active === retro;
@@ -96,7 +103,7 @@ async function app() {
       session = () => {
         view.renderer.setAnimationLoop(null); view.renderer.dispose(); view.renderer.forceContextLoss();
         view.renderer.domElement.remove(); removeEventListener('resize', onResize);
-        hush(); stopCamera(ui.video); ui.live(false); session = undefined;
+        hush(); torch = false; stopCamera(ui.video); ui.live(false); session = undefined;
       };
     } catch (e) {
       stopCamera(ui.video);
@@ -112,6 +119,6 @@ async function app() {
   };
   root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.onclick = () => pick(b.dataset.type!));
   pick(type);
-  ui.glow.onclick = () => { glow = !glow; save('glow', glow ? '1' : '0'); };
+  ui.glow.onclick = () => { glow = !glow; if (glow) beep(); save('glow', glow ? '1' : '0'); };
 }
 isMobile() ? app() : desktop();
