@@ -4,5 +4,5 @@ video,canvas.gl{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 .top{top:env(safe-area-inset-top)}.bottom{bottom:env(safe-area-inset-bottom)}
 button,.chip{min-height:48px;min-width:48px;padding:0 16px;border:0;border-radius:12px;background:#000a;color:#fff;font:inherit;display:flex;align-items:center}
 button[aria-pressed=true]{background:#1d5fd0}
-.center{height:100%;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;text-align:center;padding:24px}
+.center{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;text-align:center;padding:24px}
 [hidden]{display:none!important}
