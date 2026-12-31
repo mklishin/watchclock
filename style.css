@@ -14,3 +14,6 @@ button:disabled{opacity:.4}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 #start{background:#1d5fd0}
 .center{overflow:auto;box-sizing:border-box}
+.links{display:flex;gap:24px}
+.links a{color:#9cc4ff;min-height:48px;display:flex;align-items:center}
+#intro{justify-content:safe center}

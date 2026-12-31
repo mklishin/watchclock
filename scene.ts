@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
-
 export function createScene() {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.domElement.className = 'gl';
@@ -11,13 +10,10 @@ export function createScene() {
   scene.environmentIntensity = 0.7;
   renderer.toneMapping = THREE.NeutralToneMapping;
   pmrem.dispose();
-
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 5000);
   camera.position.z = 2000;
-  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-  sun.position.set(1, 2, 3);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(1, 2, 3);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.6), sun);
-
   const resize = (low = false) => {
     const w = innerWidth, h = innerHeight;
     renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
@@ -28,92 +24,20 @@ export function createScene() {
   resize();
   return { renderer, scene, camera, resize };
 }
-
-type P = { x: number; y: number; z: number };
-
-// Reject single-frame handedness glitches instead of flipping the watch face.
-let stableSide = 0;
-let candidateSide = 0;
-let candidateFrames = 0;
-
-function resolveHandSide(categoryName: string, score: number) {
-  if (score < 0.65 || (categoryName !== 'Left' && categoryName !== 'Right')) {
-    return stableSide;
-  }
-
-  // Rear camera is not mirrored: MediaPipe's handedness label is reversed.
-  const next = categoryName === 'Left' ? -1 : 1;
-  if (next !== candidateSide) {
-    candidateSide = next;
-    candidateFrames = 1;
-  } else {
-    candidateFrames++;
-  }
-
-  if (!stableSide && candidateFrames >= 3) stableSide = next;
-  else if (stableSide !== next && candidateFrames >= 8) stableSide = next;
-  return stableSide;
-}
-
-export function handPose(
-  lm: NormalizedLandmark[],
-  world: P[],
-  hand: { categoryName: string; score: number },
-  video: HTMLVideoElement
-) {
-  if (!lm?.length || !world?.length || video.videoWidth === 0 || video.videoHeight === 0) {
-    return undefined;
-  }
-
-  const vw = video.videoWidth, vh = video.videoHeight;
-  // Match object-fit: cover, including the centered crop on the shorter axis.
-  const k = Math.max(innerWidth / vw, innerHeight / vh);
-  const s = (i: number) => new THREE.Vector2(
-    (lm[i].x - 0.5) * vw * k,
-    (0.5 - lm[i].y) * vh * k
-  );
-  // MediaPipe world coordinates converted to Three.js (Y up, camera-facing Z positive).
-  const w = (i: number) => new THREE.Vector3(world[i].x, -world[i].y, -world[i].z);
-
-  // Use 3D bone lengths; 2D lengths produce scale errors when the hand tilts.
-  let pixelLength = 0, worldLength = 0;
-  for (const [a, b] of [[0, 5], [0, 9], [0, 17], [5, 17]]) {
-    pixelLength += s(a).distanceTo(s(b));
-    worldLength += w(a).distanceTo(w(b));
-  }
-  if (worldLength < 1e-4) return undefined;
-
-  const ppm = pixelLength / worldLength;
-  const wrist = w(0);
-  const indexBase = w(5).sub(wrist);
-  const pinkyBase = w(17).sub(wrist);
-  const middleBase = w(9).sub(wrist);
-  const palmNormal = indexBase.clone().cross(pinkyBase);
-  if (palmNormal.lengthSq() < 1e-8 || middleBase.lengthSq() < 1e-8) return undefined;
-
-  const side = resolveHandSide(hand.categoryName, hand.score);
-  if (!side) return undefined;
-
-  const y = middleBase.normalize(); // 12 o'clock points toward the fingers
-  const z = palmNormal.normalize().multiplyScalar(side);
-  z.addScaledVector(y, -z.dot(y));
-  if (z.lengthSq() < 1e-6) return undefined;
-  z.normalize();
-  const x = y.clone().cross(z).normalize();
-
-  const width = w(5).distanceTo(w(17)) * ppm;
-  if (!Number.isFinite(width) || width < 8 || width > Math.max(innerWidth, innerHeight) * 0.8) {
-    return undefined;
-  }
-
-  const scale = width * 0.42;
-  const position = new THREE.Vector3(s(0).x, s(0).y, 0)
-    .addScaledVector(y, -width * 0.35)
-    .addScaledVector(z, scale * 0.65);
-
-  const quaternion = new THREE.Quaternion()
-    .setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
-    .normalize();
-
-  return { position, quaternion, scale };
+let upright = 1; // keeps 12 o'clock from pointing down, with hysteresis
+export function handPose(lm: NormalizedLandmark[], video: HTMLVideoElement) {
+  const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(innerWidth / vw, innerHeight / vh);
+  const p = (i: number) => new THREE.Vector3((lm[i].x - 0.5) * vw * k, (0.5 - lm[i].y) * vh * k, -lm[i].z * vw * k);
+  const wrist = p(0), y = p(9).sub(wrist);
+  // two measures of hand size: the larger one survives a tilted hand
+  const size = Math.max(p(5).distanceTo(p(17)), y.length() * 0.62);
+  y.normalize();
+  const z = p(5).sub(wrist).cross(p(17).sub(wrist)).normalize();
+  if (z.z < 0) z.negate(); // dial always faces the viewer
+  z.lerp(new THREE.Vector3(0, 0, 1), 0.35); // less wobble, dial stays readable
+  z.addScaledVector(y, -z.dot(y)).normalize();
+  const position = wrist.addScaledVector(y, -size * 0.25).addScaledVector(z, size * 0.2);
+  if (y.y * upright < -0.35) upright = -upright;
+  const top = y.clone().multiplyScalar(upright), x = top.clone().cross(z);
+  return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, top, z)), scale: size * 0.42 };
 }

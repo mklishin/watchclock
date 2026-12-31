@@ -22,6 +22,11 @@ async function app() {
   let type = load('type') === 'diver' ? 'diver' : 'retro';
   let glow = load('glow') === '1';
   let session: (() => void) | undefined;
+  // warm the cache while the person reads the menu (skipped in data saver mode)
+  if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) setTimeout(() => {
+    void import('./scene'); void import('./clock');
+    import('./hand').then(h => fetch(h.MODEL)).catch(() => {});
+  }, 800);
 
   ui.start.onclick = async () => {
     ui.start.disabled = true; ui.error.textContent = ''; ui.intro.hidden = true; ui.loading.hidden = false;
@@ -51,21 +56,17 @@ async function app() {
           ui.light.textContent = dark ? 'Слишком темно, часы не видно' : b <= 55 ? 'Слабый свет' : 'Свет: хорошо';
           if (was !== dark) view.resize(dark);
         }
-        const lost = t - seen > 500;
+        const lost = t - seen > 900;
         const every = t - seen > 3000 ? 300 : 0;
         if (!dark && ui.video.currentTime !== videoTime && t - detected >= every) {
           videoTime = ui.video.currentTime; detected = t;
           const r = tracker.detectForVideo(ui.video, t);
-          if (r.landmarks[0] && r.worldLandmarks[0] && r.handedness[0]?.[0]) {
-            const pose = handPose(r.landmarks[0], r.worldLandmarks[0], r.handedness[0][0], ui.video);
-            if (pose) {
-              target = pose;
-              seen = t;
-            }
+          if (r.landmarks[0]) {
+            target = handPose(r.landmarks[0], ui.video); seen = t;
           }
         }
         ui.status.hidden = dark;
-        ui.status.textContent = t - seen > 500 ? 'Покажи руку' : 'Рука найдена';
+        ui.status.textContent = t - seen > 900 ? 'Покажи руку' : 'Рука найдена';
         const active = type === 'retro' ? retro : diver;
         const lit = glow && active === retro;
         // dark: only backlit Casio stays, frozen at its last place
@@ -75,11 +76,12 @@ async function app() {
         const g = active.group;
         if (target) {
           if (shown <= dt / 0.35) { g.position.copy(target.position); g.quaternion.copy(target.quaternion); size = target.scale; }
-          // adaptive smoothing: calm when still, quick when moving; same on any frame rate
-          const speed = g.position.distanceTo(target.position) / size + g.quaternion.angleTo(target.quaternion);
-          const a = 1 - Math.exp(-dt * (6 + 30 * Math.min(speed, 1)));
-          g.position.lerp(target.position, a); g.quaternion.slerp(target.quaternion, a);
-          size += (target.scale - size) * (1 - Math.exp(-dt * 6));
+          // floating glide: ignore tiny jitter, follow the rest slowly
+          const ease = (rate: number) => 1 - Math.exp(-dt * rate);
+          const far = g.position.distanceTo(target.position) / size;
+          if (far > 0.03) g.position.lerp(target.position, ease(far > 0.8 ? 14 : 7));
+          if (g.quaternion.angleTo(target.quaternion) > 0.05) g.quaternion.slerp(target.quaternion, ease(5));
+          size += (target.scale - size) * ease(3);
           // keep hidden model in place for instant switching
           holder.forEach(o => { if (o !== g) { o.position.copy(g.position); o.quaternion.copy(g.quaternion); } });
         }
