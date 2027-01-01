@@ -2,7 +2,11 @@ import { isMobile, load, save } from './utils';
 const root = document.querySelector<HTMLElement>('#app')!;
 
 async function desktop() {
-  root.innerHTML = '<div class="center"><p>Это приложение работает только на смартфоне.<br>Откройте ссылку на телефоне.</p><canvas></canvas></div>';
+  root.innerHTML = `<div class="center stub">
+    <h1 class="brand">Который час</h1>
+    <div class="qr"><p>Это приложение работает только на смартфоне.<br>Откройте ссылку на телефоне.</p><canvas></canvas></div>
+    <nav class="links"><a href="https://www.linkedin.com/in/mklishin/" target="_blank" rel="noopener">LinkedIn</a><a href="https://mklishin.github.io/" target="_blank" rel="noopener">Резюме</a></nav>
+  </div>`;
   const QR = await import('qrcode');
   await QR.toCanvas(root.querySelector('canvas')!, location.href, { width: 220 });
 }
