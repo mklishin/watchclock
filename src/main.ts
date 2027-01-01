@@ -12,7 +12,7 @@ async function desktop() {
 }
 
 async function app() {
-  const [{ createUI }, { startCamera, stopCamera, hasTorch, setTorch }, { getBrightness }, { timeInWords }, { beep }, { initAwards, unlock, sawTime }] =
+  const [{ createUI }, { startCamera, stopCamera, hasTorch, setTorch }, { getBrightness }, { timeInWords }, { beep }, { initAwards, unlock, sawTime, has }] =
     await Promise.all([import('./ui'), import('./camera'), import('./brightness'), import('./words'), import('./beep'), import('./awards')]);
   const ui = createUI(root);
   
@@ -31,6 +31,20 @@ async function app() {
   let building: ReturnType<typeof build> | undefined;
   let pause: (() => void) | undefined;
 
+  // a separate two-hand finder: the watch tracker stays fast with one hand
+  let probe: import('@mediapipe/tasks-vision').HandLandmarker | undefined, probing = false;
+  const countHands = (t: number) => {
+    if (probe) {
+      try {
+        if (probe.detectForVideo(ui.video, t).landmarks.length < 2) return;
+        unlock('octopus'); probe.close(); probe = undefined;
+      } catch { probe = undefined; } // no award this time, the game goes on
+    } else if (!probing) {
+      probing = true;
+      void import('./hand').then(h => h.createHand(false, 2, 0.3)).then(p => { probe = p; }).catch(() => {});
+    }
+  };
+
   async function build() {
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL не поддерживается');
     const [{ createScene }, { createRetro, createDiver, setOpacity }, { measure, createFollower }, first] =
@@ -44,7 +58,7 @@ async function app() {
     const holder = [retro.group, diver.group];
 
     return function run() {
-      let placed = false, dark = false, found = false, second = 0;
+      let probed = 0, placed = false, dark = false, found = false, second = 0;
       let seen = -1e9, since = 0, detected = 0, measured = 0, videoTime = -1, shown = 0, size = 1, prev = performance.now();
       follower.reset();
       view.renderer.domElement.hidden = false; view.resize();
@@ -80,6 +94,7 @@ async function app() {
           }
         }
         const lost = t - seen > 500;
+        if (!dark && !has('octopus') && t - probed > 1000) { probed = t; countHands(t); }
         if (!lost !== found) { found = !lost; since = t; if (found) unlock('hand'); }
         ui.status.hidden = dark;
         ui.status.textContent = broken ? `Ошибка: ${broken}` : found ? 'Рука найдена' : 'Покажи руку';
@@ -159,9 +174,6 @@ async function app() {
   root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.onclick = () => pick(b.dataset.type!));
   pick(type);
   ui.glow.onclick = () => { glow = !glow; save('glow', glow ? '1' : '0'); if (glow) { beep(); unlock('glow'); } };
-
-  // keep heavy files on the phone: the next visit starts almost without downloading
-  if (import.meta.env.PROD) navigator.serviceWorker?.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {});
 
   // fetch code, model and dial pictures while the menu is being read
   setTimeout(() => {

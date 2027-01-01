@@ -29,6 +29,7 @@ const LIST = [
   ['devil', '😈', 'Ровно по расписанию', 'Увидеть на часах 13:13', 'secret'],
   ['home', '🏠', 'Как дома', 'Открыть приложение с рабочего стола'],
   ['travel', '✈️', 'Путешественник', 'Зайти из другого часового пояса'],
+  ['octopus', '🐙', 'Осьминог', 'Показать камере больше одной руки'],
   ['all', '💎', 'Платина', 'Открыть все остальные достижения'],
 ] as const;
 type Id = (typeof LIST)[number][0];
@@ -52,7 +53,7 @@ function persist() {
 }
 
 let open: HTMLButtonElement, modal: HTMLDialogElement, body: HTMLElement, toast: HTMLElement, timer = 0;
-const has = (id: string) => id in got;
+export const has = (id: string) => id in got;
 // hidden score that unlocks shop items
 export const points = () => LIST.reduce((n, a) => n + (has(a[0]) ? (a.length > 4 ? 25 : 10) : 0), 0);
 const TITLES = [[0, 'Новичок'], [4, 'Часовщик-стажёр'], [10, 'Знаток времени'], [18, 'Мастер часов'], [28, 'Хранитель времени']] as const;

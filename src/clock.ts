@@ -71,6 +71,9 @@ function instance(root: THREE.Group) {
     root.add(all);
   }
 }
+// each watch gets a random strap, the two never match
+const STRAPS = ['steel', 'gold', 'leather', 'rubber'];
+const randomStrap = () => STRAPS.splice(Math.floor(Math.random() * STRAPS.length), 1)[0];
 // strap around the wrist + invisible arm that hides the far side
 function strap(g: THREE.Object3D, kind: string) {
   const band = new THREE.Group(); band.rotation.z = Math.PI / 2; g.add(band); // joins the case at 12 and 6
@@ -119,7 +122,7 @@ function retroDraw(c: CanvasRenderingContext2D, [base, ink]: [string, string]) {
 export function createRetro() {
   const group = new THREE.Group();
   const silver = mat(0xc9ced4, 1, 0.25), dark = mat(0x17120f, 0.4, 0.4);
-  strap(group, 'steel');
+  strap(group, randomStrap());
   silver.roughnessMap = grain(true); silver.roughness = 0.5;
   add(group, rounded(2.15, 1.7, 0.42, 0.3), silver, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.32, 0.05), dark, 0, 0, 0.15);
@@ -149,7 +152,7 @@ export function createRetro() {
 export function createDiver() {
   const group = new THREE.Group();
   const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x08236b, 0.6, 0.22), orange = mat(0xf06a1d, 0.2, 0.4);
-  strap(group, 'steel');
+  strap(group, randomStrap());
   titan.roughnessMap = grain(true); titan.roughness = 0.65;
   add(group, disc(1.14, 0.32), titan);
   const teeth = new THREE.Group(), tooth = new THREE.BoxGeometry(0.07, 0.1, 0.12); group.add(teeth);

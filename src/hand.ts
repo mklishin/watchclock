@@ -32,10 +32,10 @@ export function preload() {
 const limit = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) =>
   setTimeout(() => no(new Error('поиск руки не загрузился, проверьте интернет')), ms))]);
 
-export async function createHand(cpu = false): Promise<HandLandmarker> {
+export async function createHand(cpu = false, hands = 1, sure = 0.4): Promise<HandLandmarker> {
   const [vision, buffer] = await limit(Promise.all([FilesetResolver.forVisionTasks(WASM), preload()]), 90000);
   const make = (delegate: 'GPU' | 'CPU') => limit(HandLandmarker.createFromOptions(vision, {
-    baseOptions: { delegate, modelAssetBuffer: buffer.slice() }, runningMode: 'VIDEO', numHands: 1,
-    minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 }), 45000);
+    baseOptions: { delegate, modelAssetBuffer: buffer.slice() }, runningMode: 'VIDEO', numHands: hands,
+    minHandDetectionConfidence: sure, minHandPresenceConfidence: sure, minTrackingConfidence: 0.5 }), 45000);
   return cpu ? make('CPU') : make('GPU').catch(() => make('CPU'));
 }
