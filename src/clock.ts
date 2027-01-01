@@ -47,11 +47,6 @@ function texture(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => v
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   return { ctx, map };
 }
-// dial art lives in public/: swap the PNG to change the face, no code edits
-function art(name: string) {
-  const map = new THREE.TextureLoader().load(import.meta.env.BASE_URL + name);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return map;
-}
 const printed = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.4, transparent: true, depthWrite: false });
 function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, clearcoat: 1,
@@ -85,29 +80,32 @@ function strap(g: THREE.Object3D, kind: string) {
   arm.scale.set(1.2, 1, 0.63); arm.renderOrder = -1;
 }
 
-// retro dial = shop colour underneath + watch face template (public/template-retro.png) on top
-function retroFace([base, ink]: [string, string]) {
-  const { ctx: c, map } = texture(1024, 790);
-  const back = () => { c.clearRect(0, 0, 1024, 790); c.fillStyle = base; c.beginPath(); c.roundRect(0, 0, 1024, 790, 150); c.fill(); };
-  back(); // plain text face until the template arrives, or if there is none
+// every shop variation has its own file: public/faces/<watch>-<id>.png
+// until the file exists, the backup picture or the code drawing is shown
+function faceMap(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, backup?: string) {
+  const { ctx, map } = texture(w, h, draw);
+  const img = new Image();
+  img.onload = () => { ctx.clearRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h); map.needsUpdate = true; };
+  img.onerror = () => { if (backup) { img.src = import.meta.env.BASE_URL + backup; backup = undefined; } };
+  img.src = `${import.meta.env.BASE_URL}faces/${name}.png`;
+  return map;
+}
+function retroDraw(c: CanvasRenderingContext2D, [base, ink]: [string, string]) {
+  c.fillStyle = base; c.beginPath(); c.roundRect(0, 0, 1024, 790, 150); c.fill();
   c.strokeStyle = ink; c.lineWidth = 8; c.strokeRect(78, 168, 868, 476);
   c.fillStyle = ink; c.font = 'bold 60px Georgia'; c.fillText('КОТОРЫЙ ЧАС', 512, 95);
   c.font = '34px Georgia'; c.fillText('• РЕТРО •', 512, 715);
-  const img = new Image();
-  img.onload = () => { back(); c.drawImage(img, 0, 0, 1024, 790); map.needsUpdate = true; };
-  img.src = import.meta.env.BASE_URL + 'template-retro.png';
-  return map;
 }
 
-export function createRetro(look: { dial: [string, string]; strap: string }) {
+export function createRetro() {
   const group = new THREE.Group();
   const silver = mat(0xc9ced4, 1, 0.25), dark = mat(0x17120f, 0.4, 0.4);
-  strap(group, look.strap);
+  strap(group, 'steel');
   silver.roughnessMap = grain(true); silver.roughness = 0.5;
   add(group, rounded(2.15, 1.7, 0.42, 0.3), silver, 0, 0, -0.16);
   add(group, rounded(1.86, 1.44, 0.32, 0.05), dark, 0, 0, 0.15);
   for (const y of [-0.32, 0.32]) add(group, disc(0.11, 0.2).rotateY(Math.PI / 2), silver, 1.14, y, 0);
-  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(retroFace(look.dial)), 0, 0, 0.268);
+  add(group, new THREE.PlaneGeometry(1.8, 1.39), printed(faceMap('retro', 1024, 790, c => retroDraw(c, ['#101216', '#e3e7ea']))), 0, 0, 0.268);
   const lcd = texture(1024, 540), ctx = lcd.ctx;
   const screen = new THREE.MeshStandardMaterial({ map: lcd.map, emissiveMap: lcd.map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3, transparent: true });
   add(group, new THREE.PlaneGeometry(1.46, 0.77), screen, 0, -0.02, 0.274);
@@ -129,10 +127,10 @@ export function createRetro(look: { dial: [string, string]; strap: string }) {
   return { group, update };
 }
 
-export function createDiver(look: { dial?: [string, string]; strap: string }) {
+export function createDiver() {
   const group = new THREE.Group();
   const titan = mat(0x8d949b, 1, 0.35), steel = mat(0xe0e4e8, 1, 0.18), teal = mat(0x08236b, 0.6, 0.22), orange = mat(0xf06a1d, 0.2, 0.4);
-  strap(group, look.strap);
+  strap(group, 'steel');
   titan.roughnessMap = grain(true); titan.roughness = 0.65;
   add(group, disc(1.14, 0.32), titan);
   for (let i = 0; i < 48; i++) {
@@ -141,18 +139,7 @@ export function createDiver(look: { dial?: [string, string]; strap: string }) {
   }
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
-  add(group, new THREE.CircleGeometry(0.85, 96), printed(look.dial ? texture(1024, 1024, c => {
-    const g = c.createRadialGradient(512, 512, 40, 512, 512, 512);
-    g.addColorStop(0, look.dial![0]); g.addColorStop(1, look.dial![1]); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
-    c.fillStyle = c.strokeStyle = '#f1efe4';
-    for (let i = 0; i < 60; i++) {
-      c.save(); c.translate(512, 512); c.rotate(i / 60 * Math.PI * 2);
-      c.fillRect(-4, -500, 8, i % 5 ? 30 : 60);
-      if (i % 5 === 0) { c.beginPath(); c.arc(0, -385, i % 15 ? 30 : 40, 0, 7); c.fill(); }
-      c.restore();
-    }
-    c.font = 'bold 60px Arial'; c.fillText('ГЛУБИНА', 512, 320); c.font = '34px Arial'; c.fillText('200 м', 512, 720);
-  }).map : art('dial-diver.jpg')), 0, 0, 0.19);
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(faceMap('diver', 1024, 1024, () => {}, 'dial-diver.jpg')), 0, 0, 0.19);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
