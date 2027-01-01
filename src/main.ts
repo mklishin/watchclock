@@ -170,7 +170,7 @@ async function app() {
       h.onProgress(p => { ui.loading.querySelector('h2')!.textContent = `Загружаю часы… ${p}%`; });
       return h.preload();
     }).catch(() => {});
-    for (const n of ['faces/retro.png', 'faces/diver.png']) {
+    for (const n of ['faces/retro.webp', 'faces/diver.webp']) {
       const img = new Image(); img.crossOrigin = 'anonymous'; img.src = import.meta.env.BASE_URL + n;
     }
   }, 100);

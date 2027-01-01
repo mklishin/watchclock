@@ -53,10 +53,26 @@ function glass(g: THREE.Object3D, geo: THREE.BufferGeometry, z: number) {
     transparent: true, opacity: 0.09, depthWrite: false });
   m.userData.base = 0.09; add(g, geo, m, 0, 0, z);
 }
+// many equal meshes -> one InstancedMesh per geometry and material (far fewer draw calls)
+function instance(root: THREE.Group) {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert(), sets = new Map<string, THREE.Mesh[]>();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const key = `${o.geometry.uuid} ${(o.material as THREE.Material).uuid}`;
+    sets.set(key, [...(sets.get(key) ?? []), o]);
+  });
+  root.clear();
+  for (const list of sets.values()) {
+    const all = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length);
+    list.forEach((m, i) => all.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld)));
+    root.add(all);
+  }
+}
 // strap around the wrist + invisible arm that hides the far side
 function strap(g: THREE.Object3D, kind: string) {
   const band = new THREE.Group(); band.rotation.z = Math.PI / 2; g.add(band); // joins the case at 12 and 6
-  const leather = kind === 'leather' || kind === 'rubber', gold = kind === 'gold', n = leather ? 90 : 44, rx = 1.3, rz = 0.75, cz = -0.65;
+  const leather = kind === 'leather' || kind === 'rubber', gold = kind === 'gold', n = leather ? 90 : 44, rx = 1.55, rz = 0.85, cz = -0.75;
   const step = (Math.PI * (rx + rz)) / n;
   const main = kind === 'rubber' ? mat(0x151618, 0, 0.6) : leather ? mat(0x8a4b23, 0, 0.75) : gold ? mat(0xd4a84f, 1, 0.3) : mat(0xb9bec4, 1, 0.3);
   const extra = kind === 'rubber' ? mat(0x2a2c30, 0, 0.5) : leather ? mat(0xe8d3ac, 0, 0.8) : gold ? mat(0xf0cd7a, 1, 0.18) : mat(0xe3e7ea, 1, 0.18);
@@ -76,18 +92,18 @@ function strap(g: THREE.Object3D, kind: string) {
       add(link, box(step * 0.9, 0.48, 0.13), extra);
     }
   }
-  const arm = add(band, new THREE.CylinderGeometry(1, 1, 2.4, 48, 1, true), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, 0, -0.85);
-  arm.scale.set(1.2, 1, 0.63); arm.renderOrder = -1;
+  instance(band);
+  const arm = add(band, new THREE.CylinderGeometry(1, 1, 2.4, 48, 1, true), new THREE.MeshBasicMaterial({ colorWrite: false }), 0, 0, -0.95);
+  arm.scale.set(1.43, 1, 0.73); arm.renderOrder = -1;
 }
 
 // every shop variation has its own file: public/faces/<watch>-<id>.png
 // until the file exists, the backup picture or the code drawing is shown
-function faceMap(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, backup?: string) {
+function faceMap(name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const { ctx, map } = texture(w, h, draw);
   const img = new Image();
   img.onload = () => { ctx.clearRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h); map.needsUpdate = true; };
-  img.onerror = () => { if (backup) { img.src = import.meta.env.BASE_URL + backup; backup = undefined; } };
-  img.src = `${import.meta.env.BASE_URL}faces/${name}.png`;
+  img.src = `${import.meta.env.BASE_URL}faces/${name}.webp`;
   return map;
 }
 function retroDraw(c: CanvasRenderingContext2D, [base, ink]: [string, string]) {
@@ -139,7 +155,7 @@ export function createDiver() {
   }
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
-  add(group, new THREE.CircleGeometry(0.85, 96), printed(faceMap('diver', 1024, 1024, () => {}, 'dial-diver.jpg')), 0, 0, 0.19);
+  add(group, new THREE.CircleGeometry(0.85, 96), printed(faceMap('diver', 1024, 1024, () => {})), 0, 0, 0.19);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
     add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
