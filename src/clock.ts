@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 // procedural surface relief: leather grain or brushed metal, drawn once
-function grain(brushed: boolean) {
+const grains: THREE.CanvasTexture[] = [];
+const grain = (brushed: boolean) => grains[+brushed] ??= drawGrain(brushed);
+function drawGrain(brushed: boolean) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d')!; x.fillStyle = '#888'; x.fillRect(0, 0, 256, 256);
   for (let i = 0; i < (brushed ? 900 : 2600); i++) {
@@ -81,6 +83,7 @@ function strap(g: THREE.Object3D, kind: string) {
   const box = (w: number, h: number, d: number) => cache[`${w} ${h} ${d}`] ??= new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.35);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
+    if (Math.cos(a) < -0.45) continue; // behind the arm, never seen
     const link = new THREE.Group(); band.add(link);
     link.position.set(Math.sin(a) * rx, 0, cz + Math.cos(a) * rz);
     link.rotation.y = Math.atan2(Math.sin(a) / rz, Math.cos(a) / rx);
@@ -149,18 +152,23 @@ export function createDiver() {
   strap(group, 'steel');
   titan.roughnessMap = grain(true); titan.roughness = 0.65;
   add(group, disc(1.14, 0.32), titan);
+  const teeth = new THREE.Group(), tooth = new THREE.BoxGeometry(0.07, 0.1, 0.12); group.add(teeth);
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
-    add(group, new THREE.BoxGeometry(0.07, 0.1, 0.12), steel, Math.sin(a) * 1.12, Math.cos(a) * 1.12, 0.14).rotation.z = -a;
+    add(teeth, tooth, steel, Math.sin(a) * 1.12, Math.cos(a) * 1.12, 0.14).rotation.z = -a;
   }
+  instance(teeth);
   add(group, new THREE.TorusGeometry(0.97, 0.13, 20, 96), teal, 0, 0, 0.17).scale.z = 0.5;
   add(group, disc(0.13, 0.24).rotateX(Math.PI / 2), steel, 1.04, -0.6, 0).rotation.z = -Math.PI / 6;
   add(group, new THREE.CircleGeometry(0.85, 96), printed(faceMap('diver', 1024, 1024, () => {})), 0, 0, 0.19);
+  const ticks = new THREE.Group(); group.add(ticks);
+  const small = new THREE.BoxGeometry(0.014, 0.04, 0.02), big = new THREE.BoxGeometry(0.014, 0.11, 0.02);
   const at = (r: number, i: number, n: number, geo: THREE.BufferGeometry, m: THREE.Material, z: number) => {
     const a = (i / n) * Math.PI * 2;
-    add(group, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
+    add(ticks, geo, m, Math.sin(a) * r, Math.cos(a) * r, z).rotation.z = -a;
   };
-  for (let i = 0; i < 60; i++) at(0.97, i, 60, new THREE.BoxGeometry(0.014, i % 5 ? 0.04 : 0.11, 0.02), steel, 0.245);
+  for (let i = 0; i < 60; i++) at(0.97, i, 60, i % 5 ? small : big, steel, 0.245);
+  instance(ticks);
   const hand = (w: number, len: number, z: number, m: THREE.Material) => {
     const pivot = new THREE.Group(); group.add(pivot);
     const p = new THREE.Shape();
