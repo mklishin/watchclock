@@ -1,6 +1,7 @@
 export async function startCamera(video: HTMLVideoElement) {
   video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false,
     video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+  video.muted = true; video.playsInline = true; video.controls = false;
   await video.play();
 }
 export function stopCamera(video: HTMLVideoElement) {

@@ -27,6 +27,8 @@ const LIST = [
   ['night', '🦉', 'Сова', 'Спросить время с 00:00 до 05:00', 'secret'],
   ['dawn', '🌅', 'Ранняя пташка', 'Увидеть на часах 04:20', 'secret'],
   ['devil', '😈', 'Ровно по расписанию', 'Увидеть на часах 13:13', 'secret'],
+  ['home', '🏠', 'Как дома', 'Открыть приложение с рабочего стола'],
+  ['travel', '✈️', 'Путешественник', 'Зайти из другого часового пояса'],
   ['all', '💎', 'Платина', 'Открыть все остальные достижения'],
 ] as const;
 type Id = (typeof LIST)[number][0];
@@ -49,19 +51,31 @@ function persist() {
   document.cookie = `${KEY}=${encodeURIComponent(raw)}; max-age=31536000; path=${location.pathname}; SameSite=Lax`;
 }
 
-let open: HTMLButtonElement, modal: HTMLDialogElement, toast: HTMLElement, timer = 0;
+let open: HTMLButtonElement, modal: HTMLDialogElement, body: HTMLElement, toast: HTMLElement, timer = 0;
 const has = (id: string) => id in got;
+// hidden score that unlocks shop items
+export const points = () => LIST.reduce((n, a) => n + (has(a[0]) ? (a.length > 4 ? 25 : 10) : 0), 0);
+const TITLES = [[0, 'Новичок'], [4, 'Часовщик-стажёр'], [10, 'Знаток времени'], [18, 'Мастер часов'], [28, 'Хранитель времени']] as const;
 
+// screen card in the capybara style: title, subtitle, round close button, scroll body
+export function card(root: HTMLElement, title: string) {
+  const modal = document.createElement('dialog'); modal.className = 'card';
+  modal.innerHTML = `<header><div><b>${title}</b><small></small></div><button aria-label="Закрыть">×</button></header><div class="body"></div>`;
+  modal.querySelector('button')!.onclick = () => modal.close();
+  modal.onclick = e => { if (e.target === modal) modal.close(); };
+  root.append(modal);
+  return { modal, body: modal.querySelector<HTMLElement>('.body')!, sub: modal.querySelector('small')! };
+}
+let sub: HTMLElement;
 function draw() {
   const count = LIST.filter(a => has(a[0])).length;
-  open.textContent = `🏆 Достижения ${count}/${LIST.length}`;
-  modal.querySelector('h2')!.textContent = `🏆 ${count} из ${LIST.length}`;
-  modal.querySelector('progress')!.value = count / LIST.length;
-  modal.querySelector('ul')!.innerHTML = LIST.map(([id, e, n, d, secret]) => {
+  open.textContent = `🏆 ${count}/${LIST.length}`;
+  sub.textContent = `Открыто ${count} из ${LIST.length}`;
+  const title = TITLES.filter(t => count >= t[0]).pop()![1];
+  body.innerHTML = `<p class="rank">Титул: ${title}</p><ul>` + LIST.map(([id, e, n, d, secret]) => {
     const done = has(id), hidden = !done && secret;
-    const when = done ? new Date(got[id]).toLocaleDateString('ru-RU') : '';
-    return `<li class="${done ? '' : 'locked'}"><span>${hidden ? '❔' : e}</span><div><b>${hidden ? '???' : n}</b><small>${hidden ? 'Секретное достижение' : d}</small></div><time>${when}</time></li>`;
-  }).join('');
+    return `<li class="${done ? '' : 'locked'}"><span>${hidden ? '❔' : e}</span><div><b>${hidden ? '???' : n}</b><small>${hidden ? 'Секретное достижение' : d}</small></div></li>`;
+  }).join('') + '</ul>';
 }
 
 const queue: (typeof LIST)[number][] = [];
@@ -72,7 +86,7 @@ function confetti() {
     bit.style.background = `hsl(${Math.random() * 360} 90% 60%)`;
     bit.style.animationDelay = `${Math.random() * 0.4}s`;
     bit.onanimationend = () => bit.remove();
-    (modal.open ? modal : document.body).append(bit);
+    (document.querySelector('dialog[open]') ?? document.body).append(bit);
   }
 }
 function next() {
@@ -114,16 +128,20 @@ export function sawTime(d: Date) {
   if (++watched === 60) unlock('minute');
 }
 export function initAwards(root: HTMLElement, menu: HTMLElement) {
-  open = document.createElement('button'); menu.insertBefore(open, menu.querySelector('.links'));
-  modal = document.createElement('dialog'); modal.className = 'awards';
-  modal.innerHTML = '<h2></h2><progress max="1"></progress><ul></ul><button>Закрыть</button>';
+  const c = card(root, 'Достижения'); modal = c.modal; body = c.body; sub = c.sub;
+  open = document.createElement('button'); open.className = 'badge'; menu.append(open);
   toast = document.createElement('div'); toast.className = 'toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
-  root.append(modal, toast);
-  open.onclick = () => { modal.showModal(); unlock('curious'); };
-  modal.querySelector('button')!.onclick = () => modal.close();
+  root.append(toast);
+  open.onclick = () => { unlock('curious'); modal.showModal(); };
   draw();
   days[new Date().toDateString()] = 1; persist();
   const n = Object.keys(days).length;
   if (n >= 3) grant('days3');
   if (n >= 7) grant('days7');
+  if (matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone) grant('home');
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, before = load('zones')?.split('|') ?? [];
+  if (zone && !before.includes(zone)) {
+    if (before.length) grant('travel');
+    save('zones', [...before, zone].join('|'));
+  }
 }

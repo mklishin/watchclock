@@ -11,7 +11,9 @@ async function app() {
   const [{ createUI }, { startCamera, stopCamera, hasTorch, setTorch }, { getBrightness }, { timeInWords }, { beep }, { initAwards, unlock, sawTime }] =
     await Promise.all([import('./ui'), import('./camera'), import('./brightness'), import('./words'), import('./beep'), import('./awards')]);
   const ui = createUI(root);
+  const shop = await import('./shop');
   initAwards(root, ui.intro);
+  shop.initShop(root, ui.intro);
   root.querySelectorAll<HTMLAnchorElement>('.links a').forEach(a =>
     a.addEventListener('click', () => unlock(a.href.includes('linkedin') ? 'net' : 'hr')));
   let type = load('type') === 'diver' ? 'diver' : 'retro';
@@ -27,19 +29,26 @@ async function app() {
 
   async function build() {
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL не поддерживается');
-    const [{ createScene }, { createRetro, createDiver, setOpacity }, { measure, createFollower }, tracker] =
+    const [{ createScene }, { createRetro, createDiver, setOpacity }, { measure, createFollower }, first] =
       await Promise.all([import('./scene'), import('./clock'), import('./follow'), warm()]);
+    let tracker = first, cpu = false, broken = '';
     const view = createScene(), follower = createFollower();
     root.append(view.renderer.domElement);
     root.querySelectorAll('.bar, .say, .toast').forEach(b => root.append(b));
-    const retro = createRetro(), diver = createDiver();
+    const make = () => [createRetro({ dial: shop.skin('retro').colors!, strap: shop.skin('retroStrap').id }),
+      createDiver({ dial: shop.skin('diver').colors, strap: shop.skin('diverStrap').id })] as const;
+    let [retro, diver] = make(), version = shop.version;
     view.scene.add(retro.group, diver.group);
     const holder = [retro.group, diver.group];
+    const restyle = () => {
+      view.scene.remove(...holder); [retro, diver] = make(); version = shop.version;
+      holder.splice(0, 2, retro.group, diver.group); view.scene.add(...holder);
+    };
 
     return function run() {
       let placed = false, dark = false, found = false, second = 0;
       let seen = -1e9, since = 0, detected = 0, measured = 0, videoTime = -1, shown = 0, size = 1, prev = performance.now();
-      follower.reset();
+      follower.reset(); if (version !== shop.version) restyle();
       view.renderer.domElement.hidden = false; view.resize();
       const onResize = () => view.resize(dark);
       addEventListener('resize', onResize);
@@ -58,15 +67,24 @@ async function app() {
         const every = t - seen > 3000 ? 300 : 0;
         if (!dark && ui.video.currentTime !== videoTime && t - detected >= every) {
           videoTime = ui.video.currentTime; detected = t;
-          const r = tracker.detectForVideo(ui.video, t);
-          if (r.landmarks[0]) {
-            follower.push(measure(r.landmarks[0], ui.video.videoWidth, ui.video.videoHeight, innerWidth, innerHeight), t); seen = t;
+          try {
+            const r = tracker.detectForVideo(ui.video, t);
+            if (r.landmarks[0]) {
+              follower.push(measure(r.landmarks[0], ui.video.videoWidth, ui.video.videoHeight, innerWidth, innerHeight), t); seen = t;
+            }
+          } catch (e) {
+            // some phones fail on GPU only while detecting: rebuild once on CPU
+            if (!cpu) {
+              cpu = true;
+              import('./hand').then(h => h.createHand(true)).then(n => { tracker = n; tracking = Promise.resolve(n); })
+                .catch(err => { broken = (err as Error).message; });
+            } else broken = (e as Error).message;
           }
         }
         const lost = t - seen > 500;
         if (!lost !== found) { found = !lost; since = t; if (found) unlock('hand'); }
         ui.status.hidden = dark;
-        ui.status.textContent = found ? 'Рука найдена' : 'Покажи руку';
+        ui.status.textContent = broken ? `Ошибка: ${broken}` : found ? 'Рука найдена' : 'Покажи руку';
         ui.status.classList.toggle('fade', found && t - since > 3000);
         ui.torch.hidden = !((dark || torch) && hasTorch(ui.video));
         ui.torch.setAttribute('aria-pressed', String(torch));
@@ -149,8 +167,12 @@ async function app() {
 
   // fetch code, model and dial pictures while the menu is being read
   setTimeout(() => {
-    void import('./scene'); void import('./clock'); void import('./follow'); warm().catch(() => {});
-    for (const n of ['face-retro.png', 'dial-diver.jpg']) {
+    void import('./scene'); void import('./clock'); void import('./follow');
+    import('./hand').then(h => {
+      h.onProgress(p => { ui.loading.querySelector('h2')!.textContent = `Загружаю часы… ${p}%`; });
+      return h.preload();
+    }).catch(() => {});
+    for (const n of ['dial-diver.jpg']) {
       const img = new Image(); img.crossOrigin = 'anonymous'; img.src = import.meta.env.BASE_URL + n;
     }
   }, 100);

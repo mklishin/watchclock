@@ -1,0 +1,3 @@
+{ "name": "Который час", "short_name": "Который час", "lang": "ru", "start_url": "./", "scope": "./",
+  "display": "standalone", "background_color": "#07131f", "theme_color": "#07131f",
+  "icons": [{ "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }] }
