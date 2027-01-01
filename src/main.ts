@@ -12,7 +12,7 @@ async function desktop() {
 }
 
 async function app() {
-  const [{ createUI }, { startCamera, stopCamera, hasTorch, setTorch }, { getBrightness }, { timeInWords }, { beep }, { initAwards, unlock, sawTime, has }] =
+  const [{ createUI }, { startCamera, stopCamera, hasTorch, setTorch }, { getBrightness }, { timeInWords }, { beep }, { initAwards, unlock, sawTime, has, emojiConfetti }] =
     await Promise.all([import('./ui'), import('./camera'), import('./brightness'), import('./words'), import('./beep'), import('./awards')]);
   const ui = createUI(root);
   
@@ -47,7 +47,7 @@ async function app() {
 
   async function build() {
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('WebGL не поддерживается');
-    const [{ createScene }, { createRetro, createDiver, setOpacity }, { measure, createFollower }, first] =
+    const [{ createScene }, { createRetro, createDiver, setOpacity }, { measure, createFollower, isThumbUp }, first] =
       await Promise.all([import('./scene'), import('./clock'), import('./follow'), warm()]);
     let tracker = first, cpu = false, broken = '';
     const view = createScene(), follower = createFollower();
@@ -58,7 +58,7 @@ async function app() {
     const holder = [retro.group, diver.group];
 
     return function run() {
-      let probed = 0, placed = false, dark = false, found = false, second = 0;
+      let thumbSince = 0, cheered = false, painted = '', faded = '', drawn = true, probed = 0, placed = false, dark = false, found = false, second = 0;
       let seen = -1e9, since = 0, detected = 0, measured = 0, videoTime = -1, shown = 0, size = 1, prev = performance.now();
       follower.reset();
       view.renderer.domElement.hidden = false; view.resize();
@@ -76,11 +76,16 @@ async function app() {
           if (dark) unlock('dark');
           if (was !== dark) view.resize(dark);
         }
-        const every = t - seen > 3000 ? 300 : 0;
+        const every = t - seen > 3000 ? 300 : 50; // the follower smooths the gaps
         if (!dark && ui.video.currentTime !== videoTime && t - detected >= every) {
           videoTime = ui.video.currentTime; detected = t;
           try {
             const r = tracker.detectForVideo(ui.video, t);
+            // thumb held for 1 s: one salute per gesture
+            const up = !!r.landmarks[0] && isThumbUp(r.landmarks[0], ui.video.videoWidth, ui.video.videoHeight);
+            if (!up) { thumbSince = 0; cheered = false; }
+            else if (!thumbSince) thumbSince = t;
+            else if (!cheered && t - thumbSince > 1000) { cheered = true; unlock('thumb'); emojiConfetti(); }
             if (r.landmarks[0]) {
               follower.push(measure(r.landmarks[0], ui.video.videoWidth, ui.video.videoHeight, innerWidth, innerHeight), t); seen = t;
             }
@@ -94,13 +99,17 @@ async function app() {
           }
         }
         const lost = t - seen > 500;
-        if (!dark && !has('octopus') && t - probed > 1000) { probed = t; countHands(t); }
+        if (!dark && !lost && !has('octopus') && t - probed > 2000) { probed = t; countHands(t); }
         if (!lost !== found) { found = !lost; since = t; if (found) unlock('hand'); }
-        ui.status.hidden = dark;
-        ui.status.textContent = broken ? `Ошибка: ${broken}` : found ? 'Рука найдена' : 'Покажи руку';
-        ui.status.classList.toggle('fade', found && t - since > 3000);
-        ui.torch.hidden = !((dark || torch) && hasTorch(ui.video));
-        ui.torch.setAttribute('aria-pressed', String(torch));
+        const msg = broken ? `Ошибка: ${broken}` : found ? 'Рука найдена' : 'Покажи руку';
+        const fade = found && t - since > 3000, noTorch = !((dark || torch) && hasTorch(ui.video));
+        const state = `${dark}${msg}${fade}${noTorch}${torch}${glow}${type}`;
+        if (state !== painted) {
+          painted = state;
+          ui.status.hidden = dark; ui.status.textContent = msg; ui.status.classList.toggle('fade', fade);
+          ui.torch.hidden = noTorch; ui.torch.setAttribute('aria-pressed', String(torch));
+          ui.glow.setAttribute('aria-pressed', String(glow)); ui.glow.hidden = type !== 'retro';
+        }
 
         const active = type === 'retro' ? retro : diver;
         const lit = glow && active === retro;
@@ -114,13 +123,14 @@ async function app() {
         const visible = dark ? lit && placed : !lost && placed;
         shown = Math.max(0, Math.min(1, shown + (visible ? dt : -dt) / 0.35));
         holder.forEach(g => g.visible = g === active.group && shown > 0);
-        active.group.scale.setScalar(size * (0.6 + 0.4 * shown)); setOpacity(active.group, shown);
+        active.group.scale.setScalar(size * (0.6 + 0.4 * shown));
+        if (`${type}${shown}` !== faded) { faded = `${type}${shown}`; setOpacity(active.group, shown); }
         const now = new Date();
         active.update(now, lit);
         if (shown === 1 && now.getSeconds() !== second) { second = now.getSeconds(); sawTime(now); }
-        ui.glow.setAttribute('aria-pressed', String(glow));
-        ui.glow.hidden = active !== retro;
-        view.renderer.render(view.scene, view.camera);
+        // one last frame after hiding, to clear the canvas
+        if (shown > 0 || drawn) view.renderer.render(view.scene, view.camera);
+        drawn = shown > 0;
       });
 
       return () => {
@@ -171,7 +181,7 @@ async function app() {
     save('type', type = v);
     root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === v)));
   };
-  root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.onclick = () => pick(b.dataset.type!));
+  root.querySelectorAll<HTMLElement>('[data-type]').forEach(b => b.onclick = () => { if (b.dataset.type !== type) unlock('style'); pick(b.dataset.type!); });
   pick(type);
   ui.glow.onclick = () => { glow = !glow; save('glow', glow ? '1' : '0'); if (glow) { beep(); unlock('glow'); } };
 

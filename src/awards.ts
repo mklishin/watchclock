@@ -30,6 +30,9 @@ const LIST = [
   ['home', '🏠', 'Как дома', 'Открыть приложение с рабочего стола'],
   ['travel', '✈️', 'Путешественник', 'Зайти из другого часового пояса'],
   ['octopus', '🐙', 'Осьминог', 'Показать камере больше одной руки'],
+  ['style', '🎭', 'Смена имиджа', 'Впервые сменить модель часов'],
+  ['thumb', '👍', 'Всё отлично', 'Показать камере большой палец вверх'],
+  ['capy', '🦫', 'Друг капибары', 'Поиграть в «Капибаризатор»'],
   ['all', '💎', 'Платина', 'Открыть все остальные достижения'],
 ] as const;
 type Id = (typeof LIST)[number][0];
@@ -75,11 +78,21 @@ function draw() {
   const title = TITLES.filter(t => count >= t[0]).pop()![1];
   body.innerHTML = `<p class="rank">Титул: ${title}</p><ul>` + LIST.map(([id, e, n, d, secret]) => {
     const done = has(id), hidden = !done && secret;
-    return `<li class="${done ? '' : 'locked'}"><span>${hidden ? '❔' : e}</span><div><b>${hidden ? '???' : n}</b><small>${hidden ? 'Секретное достижение' : d}</small></div></li>`;
+    return `<li class="${done ? '' : 'locked'}"><span>${hidden ? '❔' : e}</span><div><b>${hidden ? '???' : n}</b><small>${hidden ? 'Секретное достижение' : id === 'capy' ? 'Поиграть в <a href="https://mklishin.github.io/capybara/" target="_blank" rel="noopener">«Капибаризатор»</a>' : d}</small></div></li>`;
   }).join('') + '</ul>';
 }
 
 const queue: (typeof LIST)[number][] = [];
+export function emojiConfetti() {
+  for (let i = 0; i < 28; i++) {
+    const bit = document.createElement('i'); bit.className = 'bit';
+    bit.textContent = ['👍', '🎉', '✨', '⌚', '🔥'][i % 5];
+    Object.assign(bit.style, { left: `${Math.random() * 100}vw`, width: 'auto', height: 'auto', background: 'none',
+      fontSize: '28px', fontStyle: 'normal', animationDelay: `${Math.random() * 0.4}s` });
+    bit.onanimationend = () => bit.remove();
+    (document.querySelector('dialog[open]') ?? document.body).append(bit);
+  }
+}
 function confetti() {
   for (let i = 0; i < 28; i++) {
     const bit = document.createElement('i'); bit.className = 'bit';
@@ -128,6 +141,13 @@ export function sawTime(d: Date) {
   if (d.getMonth() === 0 && d.getDate() === 1) unlock('ny');
   if (++watched === 60) unlock('minute');
 }
+// both games live on mklishin.github.io, so the capybara click counter is readable here
+function playedCapybara() {
+  try {
+    const raw = load('capy_state_v1') ?? decodeURIComponent(document.cookie.match(/(?:^|; )capy_state_v1=([^;]*)/)?.[1] ?? 'null');
+    return JSON.parse(raw)?.n > 0; // pressed the button at least once
+  } catch { return false; }
+}
 export function initAwards(root: HTMLElement, menu: HTMLElement) {
   const c = card(root, 'Достижения'); modal = c.modal; body = c.body; sub = c.sub;
   open = document.createElement('button'); open.className = 'badge'; menu.append(open);
@@ -137,6 +157,8 @@ export function initAwards(root: HTMLElement, menu: HTMLElement) {
   draw();
   days[new Date().toDateString()] = 1; persist();
   const n = Object.keys(days).length;
+  const capy = () => { if (playedCapybara()) grant('capy'); };
+  capy(); document.addEventListener('visibilitychange', capy); addEventListener('pageshow', capy);
   if (n >= 3) grant('days3');
   if (n >= 7) grant('days7');
   if (matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone) grant('home');

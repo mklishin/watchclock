@@ -42,3 +42,5 @@ button:disabled{opacity:.4}
 .stub canvas{border-radius:12px}
 .qr{display:flex;flex-direction:column;align-items:center}
 .brand{margin:0;padding:14px 28px;border:4px double #e3e7ea;border-radius:18px;font:700 clamp(28px,6vw,56px) Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#e3e7ea}
+
+.card li small a{color:#6ea8ff;text-decoration:underline}

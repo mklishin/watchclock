@@ -54,3 +54,10 @@ export function createFollower() {
     },
   };
 }
+
+export function isThumbUp(lm: NormalizedLandmark[], vw: number, vh: number) {
+  const d = (a: number, b: number) => Math.hypot((lm[a].x - lm[b].x) * vw, (lm[a].y - lm[b].y) * vh);
+  const folded = [8, 12, 16, 20].every(tip => d(tip, 0) < d(tip - 2, 0)); // four fingers bent
+  const up = (lm[2].y - lm[4].y) * vh > d(2, 4) * 0.8; // thumb points up
+  return folded && up && d(4, 5) > d(0, 5) * 0.5; // thumb sticks out
+}
